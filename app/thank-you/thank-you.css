@@ -1,0 +1,66 @@
+.thankyou {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 2rem 1.5rem;
+  background: var(--color-champagne-50);
+  color: var(--color-ink);
+  text-align: center;
+}
+
+.thankyou__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 560px;
+}
+
+.thankyou__logo {
+  width: clamp(190px, 40vw, 300px);
+  height: auto;
+  margin-bottom: 2.5rem;
+}
+
+.thankyou__badge {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--color-gold-300);
+  border-radius: 50%;
+  color: var(--color-gold-700);
+}
+
+.thankyou__title {
+  margin: 0 0 1rem;
+  font-family: var(--font-heading);
+  font-weight: 400;
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-wide);
+}
+
+.thankyou__text {
+  margin: 0 0 2rem;
+  font-size: var(--text-md);
+  line-height: 1.7;
+  color: #5c5341;
+}
+
+.thankyou__redirect {
+  margin: 0;
+  font-size: var(--text-sm);
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-gold-700);
+}
+
+.thankyou__link {
+  color: var(--color-gold-700);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.thankyou__link:hover {
+  color: var(--color-gold-500);
+}

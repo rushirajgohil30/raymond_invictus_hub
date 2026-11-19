@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+.vercel/
+.env*
+*.log
+.DS_Store
+
+# local mongodb data
+/.mongo-data
