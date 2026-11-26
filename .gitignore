@@ -5,6 +5,3 @@ out/
 .env*
 *.log
 .DS_Store
-
-# local mongodb data
-/.mongo-data

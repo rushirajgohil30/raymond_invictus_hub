@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { buildLeadFilters, configLabel, findLeads } from "@/lib/leads";
+import { configLabel, getAllLeads } from "@/lib/leads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,13 +29,12 @@ export async function GET(request) {
   }
 
   const { searchParams } = request.nextUrl;
-  const filter = buildLeadFilters({
-    q: searchParams.get("q") || "",
-    config: searchParams.get("config") || "",
-  });
 
   try {
-    const rows = await findLeads(filter);
+    const rows = await getAllLeads({
+      q: searchParams.get("q") || "",
+      config: searchParams.get("config") || "",
+    });
 
     const lines = [COLUMNS.map(([, label]) => csvCell(label)).join(",")];
     for (const row of rows) {

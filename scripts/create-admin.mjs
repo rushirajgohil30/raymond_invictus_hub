@@ -73,16 +73,25 @@ async function main() {
     process.exit(1);
   }
 
-  const client = new MongoClient(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017");
+  if (!process.env.MONGODB_URI) {
+    console.error("MONGODB_URI is not set (check .env.local).");
+    process.exit(1);
+  }
+
+  const client = new MongoClient(process.env.MONGODB_URI);
+  await client.connect();
 
   try {
-    await client.connect();
-    const users = client.db(process.env.MONGODB_DB || "raymond_invictus").collection("admin_users");
+    const users = client.db(process.env.MONGODB_DB || undefined).collection("admin_users");
     await users.createIndex({ username: 1 }, { unique: true });
+
     const hash = await hashPassword(password);
     const result = await users.updateOne(
       { username },
-      { $set: { password_hash: hash }, $setOnInsert: { role: "admin", created_at: new Date() } },
+      {
+        $set: { password_hash: hash },
+        $setOnInsert: { role: "admin", created_at: new Date() },
+      },
       { upsert: true }
     );
     console.log(

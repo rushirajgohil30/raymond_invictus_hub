@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb, nextId } from "@/lib/db";
+import { createEnquiry } from "@/lib/leads";
 import { sendEnquiryEmail } from "@/lib/mail";
 
 export const runtime = "nodejs";
@@ -31,16 +31,7 @@ export async function POST(request) {
   }
 
   try {
-    const db = await getDb();
-    await db.collection("enquiries").insertOne({
-      id: await nextId("enquiries"),
-      name,
-      phone,
-      email,
-      configuration,
-      visit_date: visitDate,
-      created_at: new Date(),
-    });
+    await createEnquiry({ name, phone, email, configuration, visitDate });
     // Mail fail ho to bhi lead save rehti hai
     try {
       await sendEnquiryEmail({ name, phone, email, configuration, visitDate });

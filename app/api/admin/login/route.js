@@ -61,8 +61,8 @@ export async function POST(request) {
   }
 
   try {
-    const db = await getDb();
-    const user = await db.collection("admin_users").findOne({ username: { $eq: username } });
+    // username is always a string here (String(...) above), so no operator injection.
+    const user = await (await getDb()).collection("admin_users").findOne({ username });
     const ok = user ? await verifyPassword(password, user.password_hash) : false;
 
     if (!ok) {
