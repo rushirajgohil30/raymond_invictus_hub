@@ -1001,8 +1001,8 @@ a {
 .footer {
   background: var(--color-champagne-50);
   border-top: 1px solid var(--color-champagne-200);
+  overflow: hidden !important;
 }
-
 .footer__inner {
   max-width: calc(var(--container-width) + 2 * var(--gutter));
   margin-inline: auto;
@@ -1133,6 +1133,7 @@ html.lenis,
 html.lenis body {
   height: auto;
   scroll-behavior: auto;
+  overflow-x: clip;
 }
 
 .reveal-fade {
@@ -1643,5 +1644,137 @@ html.lenis body {
   .enquiry-modal__close,
   .enquiry-modal__close::before {
     transition: none;
+  }
+}
+
+/* ==========================================================================
+   Hero banners (single banner or Splide slider, managed in Admin > Banners)
+   ========================================================================== */
+.hero__slides {
+  position: relative;
+  flex: 1 1 100%;
+  min-width: 0;
+  min-height: 100svh;
+}
+
+.hero__slide {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 100svh;
+  overflow: hidden;
+}
+
+/* Splide core hides the root until JS mounts; keep the first slide visible. */
+.hero__slider {
+  visibility: visible;
+}
+
+/* Before Splide mounts the slides sit side by side (width 100%) and the track
+   clips them. Do not hide them with display:none: Splide measures their width
+   on mount and would wrongly mark the slider as not overflowing, which hides
+   the pagination and arrows. */
+.hero__slider .splide__arrow {
+  position: absolute;
+  bottom: 2rem;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.6);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--color-white);
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.hero__slider .splide__arrow:hover {
+  border-color: var(--color-gold-300);
+  background: rgb(0 0 0 / 0.5);
+}
+
+.hero__slider .splide__arrow svg {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+}
+
+.hero__slider .splide__arrow--prev {
+  left: max(var(--gutter), calc((100% - var(--container-width)) / 2));
+}
+
+.hero__slider .splide__arrow--prev svg {
+  transform: scaleX(-1);
+}
+
+.hero__slider .splide__arrow--next {
+  left: calc(max(var(--gutter), calc((100% - var(--container-width)) / 2)) + 3.5rem);
+}
+
+.hero__slider .splide__pagination {
+  position: absolute;
+  bottom: 2.9rem;
+  left: 50%;
+  z-index: 3;
+  /* Pagination is mobile only (shown in the max-width: 720px block below). */
+  display: none;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateX(-50%);
+}
+
+.hero__slider .splide__pagination li {
+  display: flex;
+}
+
+.hero__slider .splide__pagination__page {
+  width: 0.65rem;
+  height: 0.65rem;
+  padding: 0;
+  border: 1px solid var(--color-white);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.hero__slider .splide__pagination__page.is-active {
+  border-color: var(--color-gold-300);
+  background: var(--color-gold-300);
+  transform: scale(1.25);
+}
+
+@media (max-width: 720px) {
+  .hero__slider .splide__arrow {
+    display: none;
+  }
+}
+
+/* Mobile: larger, higher-contrast pagination that stays above browser UI */
+@media (max-width: 720px) {
+  .hero__slider .splide__pagination {
+    display: flex;
+    bottom: calc(1.75rem + env(safe-area-inset-bottom, 0px));
+    gap: 0.5rem;
+    padding: 0.55rem 0.8rem;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.45);
+  }
+
+  .hero__slider .splide__pagination__page {
+    width: 0.75rem;
+    height: 0.75rem;
+    background: rgb(255 255 255 / 0.45);
+  }
+
+  .hero__slider .splide__pagination__page.is-active {
+    background: var(--color-gold-300);
   }
 }

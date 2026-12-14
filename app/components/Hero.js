@@ -1,32 +1,24 @@
-import Image from "next/image";
+import { DEFAULT_BANNER, getActiveBanners } from "@/lib/banners";
+import HeroSlider from "./HeroSlider";
 
-export default function Hero() {
+// Active banners are managed in Admin > Banners. If none are active (or the
+// database is unreachable) the original hero is shown so the page never breaks.
+async function loadBanners() {
+  try {
+    const banners = await getActiveBanners();
+    if (banners.length) return banners;
+  } catch (err) {
+    console.error("Could not load banners:", err);
+  }
+  return [DEFAULT_BANNER];
+}
+
+export default async function Hero() {
+  const banners = await loadBanners();
+
   return (
     <section className="hero" id="top">
-      <Image
-        className="hero__image"
-        src="/images/hero.webp"
-        alt="Woman on a sea-facing balcony overlooking the Bandra-Worli Sea Link"
-        fill
-        priority
-        quality={90}
-        sizes="100vw"
-      />
-      <div className="hero__scrim" aria-hidden="true" />
-
-      <div className="hero__content">
-        <p className="hero__eyebrow">Coming Soon</p>
-        <h1 className="hero__title">
-          Sea-facing 3 &amp; 4 BHK residences by Raymond Realty
-        </h1>
-        <p className="hero__text">
-          Set against uninterrupted views of the Mahim Sea, Mithi River and
-          Mumbai skyline.
-        </p>
-        <a className="button hero__button" href="#overview">
-          Discover What&rsquo;s Coming
-        </a>
-      </div>
+      <HeroSlider banners={banners} />
     </section>
   );
 }

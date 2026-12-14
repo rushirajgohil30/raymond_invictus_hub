@@ -4,4 +4,5 @@ out/
 .vercel/
 .env*
 *.log
+/.mongo-data
 .DS_Store
