@@ -15,7 +15,7 @@ export default function Hero() {
       <div className="hero__scrim" aria-hidden="true" />
 
       <div className="hero__content">
-        <p className="hero__eyebrow">Coming Soon test</p>
+        <p className="hero__eyebrow">Coming Soon</p>
         <h1 className="hero__title">
           Sea-facing 3 &amp; 4 BHK residences by Raymond Realty
         </h1>
