@@ -1,7 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 const TEXT_FIELDS = [
   { name: "eyebrow", label: "Eyebrow text", placeholder: "Coming Soon" },
@@ -25,6 +28,9 @@ function ImageField({ id, slot, legacy, current, file, removed, error, onFile, o
   // Older single-image banners: only XL is needed until a size is added.
   const mustHave = slot.required && !(legacy && slot.key !== "xl");
   const [preview, setPreview] = useState(null);
+  const [dragging, setDragging] = useState(false);
+  const [localError, setLocalError] = useState("");
+  const inputRef = useRef(null);
 
   useEffect(() => {
     if (!file) {
@@ -37,9 +43,40 @@ function ImageField({ id, slot, legacy, current, file, removed, error, onFile, o
   }, [file]);
 
   const shown = preview || (removed ? null : current);
+  const shownError = localError || error;
+
+  // Shared by the file chooser and drag & drop. Returns true when accepted.
+  function accept(f) {
+    if (!f) return false;
+    if (!ACCEPTED_TYPES.includes(f.type)) {
+      setLocalError("Only JPG, PNG or WebP images are allowed");
+      return false;
+    }
+    if (f.size > MAX_IMAGE_BYTES) {
+      setLocalError("Image must be 5 MB or smaller");
+      return false;
+    }
+    setLocalError("");
+    onFile(f);
+    onRemoved(false);
+    return true;
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    setDragging(false);
+    const f = e.dataTransfer?.files?.[0];
+    if (!f) return;
+    if (accept(f) && inputRef.current) {
+      // Keep the native input in sync so it shows the dropped file name.
+      const dt = new DataTransfer();
+      dt.items.add(f);
+      inputRef.current.files = dt.files;
+    }
+  }
 
   return (
-    <div className={`admin-image-card${mustHave ? " admin-image-card--main" : ""}${error ? " has-error" : ""}`}>
+    <div className={`admin-image-card${mustHave ? " admin-image-card--main" : ""}${shownError ? " has-error" : ""}`}>
       <div className="admin-image-card__head">
         <div>
           <strong className="admin-image-card__size">{slot.key.toUpperCase()}</strong>
@@ -50,7 +87,32 @@ function ImageField({ id, slot, legacy, current, file, removed, error, onFile, o
         </span>
       </div>
 
-      <div className="admin-image-card__preview">
+      <div
+        className={`admin-image-card__preview admin-dropzone${dragging ? " is-dragging" : ""}`}
+        role="button"
+        tabIndex={0}
+        aria-label={`${slot.label}: click to choose a file or drop an image here`}
+        onClick={() => inputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
+        onDragEnter={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false);
+        }}
+        onDrop={handleDrop}
+      >
         {shown ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={shown} alt={`${slot.label} preview`} />
@@ -59,6 +121,7 @@ function ImageField({ id, slot, legacy, current, file, removed, error, onFile, o
             {slot.required ? (legacy && slot.key !== "xl" ? "Uses the XL image" : "No image") : removed ? "Will be removed" : "Uses the XL image"}
           </span>
         )}
+        <span className="admin-dropzone__hint">{dragging ? "Drop to upload" : "Drag & drop or click"}</span>
       </div>
 
       <label className="admin-image-card__label" htmlFor={id}>
@@ -66,18 +129,24 @@ function ImageField({ id, slot, legacy, current, file, removed, error, onFile, o
       </label>
       <input
         id={id}
+        ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
         onChange={(e) => {
-          onFile(e.target.files?.[0] || null);
-          if (e.target.files?.[0]) onRemoved(false);
+          const f = e.target.files?.[0] || null;
+          if (!f) {
+            setLocalError("");
+            onFile(null);
+          } else if (!accept(f)) {
+            e.target.value = "";
+          }
         }}
       />
       <span className="admin-field__help">
         Recommended {slot.hint}
         {slot.required && current ? ". Leave empty to keep current." : ""}
       </span>
-      {error ? <span className="admin-field__error">{error}</span> : null}
+      {shownError ? <span className="admin-field__error">{shownError}</span> : null}
 
       {!slot.required && current && !file ? (
         <label className="admin-check admin-check--remove">

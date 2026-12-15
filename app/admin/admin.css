@@ -834,3 +834,56 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Drag & drop upload area (the preview box) */
+.admin-dropzone {
+  position: relative;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.admin-dropzone:hover,
+.admin-dropzone:focus-visible {
+  border-color: var(--color-gold-500);
+  outline: none;
+}
+
+.admin-dropzone.is-dragging {
+  border-style: solid;
+  border-color: var(--color-gold-500);
+  background: #f6ead0;
+}
+
+.admin-dropzone__hint {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0.3rem 0.4rem;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 0.6875rem;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+
+.admin-dropzone:hover .admin-dropzone__hint,
+.admin-dropzone:focus-visible .admin-dropzone__hint,
+.admin-dropzone.is-dragging .admin-dropzone__hint {
+  opacity: 1;
+}
+
+/* Empty box: always show the hint so it is obvious you can drop here */
+.admin-dropzone:not(:has(img)) .admin-dropzone__hint {
+  position: static;
+  margin-top: 0.4rem;
+  padding: 0;
+  background: none;
+  color: #7a705e;
+  opacity: 1;
+}
+
+.admin-dropzone:not(:has(img)) {
+  align-content: center;
+  justify-items: center;
+}
