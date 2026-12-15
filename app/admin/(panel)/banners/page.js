@@ -1,14 +1,9 @@
-import { ensureDefaultBanner, getAllBanners } from "@/lib/banners";
+import { DEFAULT_BANNER, getAllBanners } from "@/lib/banners";
 import BannersManager from "./BannersManager";
 
 export const dynamic = "force-dynamic";
 
 export default async function BannersPage() {
-  try {
-    await ensureDefaultBanner();
-  } catch (err) {
-    console.error("Could not add the default banner:", err);
-  }
   const banners = await getAllBanners();
 
   return (
@@ -19,7 +14,7 @@ export default async function BannersPage() {
           <h1>Banners</h1>
         </div>
       </div>
-      <BannersManager initialBanners={banners} />
+      <BannersManager initialBanners={banners} defaultBanner={DEFAULT_BANNER} />
     </>
   );
 }

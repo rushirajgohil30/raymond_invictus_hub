@@ -1,28 +1,22 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-import { BANNER_DIR } from "@/lib/banners";
+import { readBannerImage } from "@/lib/banners";
 
 export const runtime = "nodejs";
 
-const TYPES = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
-
-// Public: serves uploaded banner images from local disk.
+// Public: serves uploaded banner images. /images/banner/:file is rewritten here
+// (next.config.mjs) whenever the file is not a static file, so images added
+// after the build work too. Reads public/images/banner first, then the
+// database (used on hosts with a read-only disk such as Vercel).
 export async function GET(_request, { params }) {
   const { file } = await params;
-  const match = /^(banner-[\w-]+)\.(jpg|png|webp)$/.exec(file || "");
-  if (!match) return new Response("Not found", { status: 404 });
+  const image = await readBannerImage(file);
+  if (!image) return new Response("Not found", { status: 404 });
 
-  try {
-    const data = await fs.readFile(path.join(BANNER_DIR, file));
-    return new Response(data, {
-      headers: {
-        "Content-Type": TYPES[match[2]],
-        // File names are unique per upload, so they can be cached for good.
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  } catch {
-    return new Response("Not found", { status: 404 });
-  }
+  return new Response(image.data, {
+    headers: {
+      "Content-Type": image.type,
+      // File names are unique per upload, so they can be cached for good.
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }

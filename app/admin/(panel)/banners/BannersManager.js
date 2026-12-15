@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // keep in sync with lib/banners.js
 
 const TEXT_FIELDS = [
   { name: "eyebrow", label: "Eyebrow text", placeholder: "Coming Soon" },
@@ -53,7 +53,7 @@ function ImageField({ id, slot, legacy, current, file, removed, error, onFile, o
       return false;
     }
     if (f.size > MAX_IMAGE_BYTES) {
-      setLocalError("Image must be 5 MB or smaller");
+      setLocalError("Image must be 4 MB or smaller");
       return false;
     }
     setLocalError("");
@@ -158,72 +158,147 @@ function ImageField({ id, slot, legacy, current, file, removed, error, onFile, o
   );
 }
 
-function BannerForm({ banner, onDone, onCancel, onToast }) {
+function BannerForm({ banner, defaults, baseImage, onDone, onCancel, onToast }) {
   const isEdit = Boolean(banner);
+  // `defaults` (add form while the built-in banner is showing) pre-fills the
+  // text so the new banner starts from what the website shows now.
+  // `baseImage` is the built-in image: when editing the default banner it is the
+  // XL image unless a new one is chosen, and the other sizes are optional.
+  const start = banner ?? defaults;
   const [values, setValues] = useState({
-    eyebrow: banner?.eyebrow ?? "",
-    title: banner?.title ?? "",
-    text: banner?.text ?? "",
-    button_text: banner?.button_text ?? "",
-    button_link: banner?.button_link ?? "",
-    alt: banner?.alt ?? "",
+    eyebrow: start?.eyebrow ?? "",
+    title: start?.title ?? "",
+    text: start?.text ?? "",
+    button_text: start?.button_text ?? "",
+    button_link: start?.button_link ?? "",
+    alt: start?.alt ?? "",
     active: banner?.active ?? true,
   });
   const [files, setFiles] = useState({}); // field name -> File
   const [removed, setRemoved] = useState({}); // field name -> true
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
 
   function set(name, value) {
     setValues((v) => ({ ...v, [name]: value }));
     setErrors((e) => ({ ...e, [name]: undefined }));
   }
 
+  // Images already uploaded in this form: field -> { file, filename }.
+  // A retry after an error does not upload the same file again.
+  const uploadedRef = useRef({});
+
+  // Uploads one image (own request, so each stays under the host's body limit).
+  async function uploadOne(file) {
+    const fd = new FormData();
+    fd.set("file", file);
+    const res = await fetch("/api/admin/banners/upload", { method: "POST", body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        data.error ||
+          (res.status === 413 ? "Image is too large. Use an image of 4 MB or less" : `Upload failed (error ${res.status})`)
+      );
+    }
+    return data.filename;
+  }
+
+  // Removes uploaded images that did not end up on a banner.
+  function discardUploads(keep = []) {
+    const names = Object.values(uploadedRef.current)
+      .map((u) => u.filename)
+      .filter((n) => !keep.includes(n));
+    uploadedRef.current = {};
+    if (!names.length) return;
+    fetch("/api/admin/banners/upload", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ files: names }),
+    }).catch(() => {});
+  }
+
   async function submit(e) {
     e.preventDefault();
     if (!isEdit) {
       const missing = {};
+      const anyVariant = ["image_lg", "image_md", "image_sm", "image_xs"].some((f) => files[f]);
       for (const slot of IMAGE_SLOTS) {
-        if (slot.required && !files[slot.field]) missing[slot.field] = "Please choose this image";
+        if (!slot.required || files[slot.field]) continue;
+        if (baseImage && (slot.key === "xl" || !anyVariant)) continue; // built-in image is enough
+        missing[slot.field] = "Please choose this image";
       }
       if (Object.keys(missing).length) {
         setErrors(missing);
-        onToast("Please add the XL, MD, SM and XS images", false);
+        onToast(
+          baseImage ? "Please add the MD, SM and XS images as well" : "Please add the XL, MD, SM and XS images",
+          false
+        );
         return;
       }
     }
     setBusy(true);
     setErrors({});
     try {
-      const body = new FormData();
-      for (const [k, v] of Object.entries(values)) body.set(k, String(v));
+      // 1. Upload the new / changed images one by one.
+      const images = {};
       for (const slot of IMAGE_SLOTS) {
-        if (files[slot.field]) body.set(slot.field, files[slot.field]);
-        else if (!slot.required && removed[slot.field]) body.set(`remove_${slot.field}`, "1");
+        const file = files[slot.field];
+        if (!file) continue;
+        let uploaded = uploadedRef.current[slot.field];
+        if (!uploaded || uploaded.file !== file) {
+          setStatus(`Uploading ${slot.key.toUpperCase()} image...`);
+          try {
+            uploaded = { file, filename: await uploadOne(file) };
+          } catch (err) {
+            setErrors({ [slot.field]: err.message });
+            onToast(`${slot.key.toUpperCase()} image: ${err.message}`, false);
+            return;
+          }
+          uploadedRef.current[slot.field] = uploaded;
+        }
+        images[slot.field] = uploaded.filename;
       }
 
+      if (baseImage && !images.image) images.image = baseImage;
+
+      // 2. Save the banner (small JSON request).
+      setStatus("Saving...");
       const res = await fetch(isEdit ? `/api/admin/banners/${banner.id}` : "/api/admin/banners", {
         method: isEdit ? "PUT" : "POST",
-        body,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...values,
+          images,
+          remove_image_lg: Boolean(removed.image_lg) && !files.image_lg,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setErrors(data.errors || {});
-        onToast(data.error || "Could not save the banner", false);
+        onToast(data.error || `Could not save the banner (error ${res.status})`, false);
         return;
       }
+      discardUploads(Object.values(images)); // drops images replaced before saving
       onToast(isEdit ? "Banner updated" : "Banner added", true);
       onDone();
     } catch {
       onToast("Network error. Please try again.", false);
     } finally {
       setBusy(false);
+      setStatus("");
     }
+  }
+
+  function cancel() {
+    discardUploads();
+    onCancel?.();
   }
 
   const idSuffix = banner?.id ?? "new";
   // Older banner with one image only (no LG/MD/SM/XS yet).
-  const legacy = Boolean(banner) && ["lg", "md", "sm", "xs"].every((k) => !banner.variants?.[k]);
+  const legacy =
+    Boolean(baseImage) || (Boolean(banner) && ["lg", "md", "sm", "xs"].every((k) => !banner.variants?.[k]));
 
   return (
     <form className="admin-form" onSubmit={submit} noValidate>
@@ -235,7 +310,7 @@ function BannerForm({ banner, onDone, onCancel, onToast }) {
           {legacy
             ? "This banner has a single image that is used on every screen size. To load a smaller image on smaller screens (better SEO / PageSpeed), upload MD, SM and XS (LG is optional). "
             : "Upload one image per screen size for faster loading (SEO / PageSpeed). XL, MD, SM and XS are required. LG is optional; without it 1024-1350px screens use the XL image. "}
-          JPG, PNG or WebP, up to 5 MB each.
+          JPG, PNG or WebP, up to 4 MB each.
         </p>
       <div className="admin-image-grid">
         {IMAGE_SLOTS.map((slot) => (
@@ -244,7 +319,7 @@ function BannerForm({ banner, onDone, onCancel, onToast }) {
             id={`banner-${slot.field}-${idSuffix}`}
             slot={slot}
             legacy={legacy}
-            current={banner?.variants?.[slot.key]}
+            current={banner?.variants?.[slot.key] ?? (slot.key === "xl" ? baseImage : null)}
             file={files[slot.field] || null}
             removed={Boolean(removed[slot.field])}
             error={errors[slot.field]}
@@ -298,10 +373,10 @@ function BannerForm({ banner, onDone, onCancel, onToast }) {
 
       <div className="admin-banner-actions">
         <button className="admin-btn" type="submit" disabled={busy}>
-          {busy ? "Saving..." : isEdit ? "Save changes" : "Add banner"}
+          {busy ? status || "Saving..." : isEdit ? "Save changes" : "Add banner"}
         </button>
         {onCancel ? (
-          <button className="admin-btn admin-btn--ghost" type="button" onClick={onCancel} disabled={busy}>
+          <button className="admin-btn admin-btn--ghost" type="button" onClick={cancel} disabled={busy}>
             Cancel
           </button>
         ) : null}
@@ -310,11 +385,64 @@ function BannerForm({ banner, onDone, onCancel, onToast }) {
   );
 }
 
-export default function BannersManager({ initialBanners }) {
+// Shown when no banner is active: this is what the website displays.
+function DefaultBannerCard({ banner, editing, onEdit, onCancelEdit, onSaved, onToast }) {
+  if (editing) {
+    return (
+      <div className="admin-card admin-banner-card">
+        <h2>Edit default banner</h2>
+        <p className="admin-field__help">
+          Saving turns the default banner into your own banner. You can change the text and add images for every
+          screen size.
+        </p>
+        <BannerForm
+          defaults={banner}
+          baseImage={banner.image_url}
+          onToast={onToast}
+          onCancel={onCancelEdit}
+          onDone={onSaved}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="admin-card admin-banner-card">
+      <div className="admin-banner-row admin-banner-row--default admin-banner-row--with-actions">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="admin-banner-thumb" src={banner.image_url} alt={banner.alt || "Default banner"} />
+        <div className="admin-banner-info">
+          <span className="admin-badge admin-badge--on">Default &middot; shown on website</span>
+          <h3>{banner.title}</h3>
+          {banner.eyebrow ? <p className="admin-field__help">{banner.eyebrow}</p> : null}
+          {banner.text ? <p>{banner.text}</p> : null}
+          <p className="admin-field__help">Images: one image used on every screen size</p>
+          {banner.button_text ? (
+            <p className="admin-field__help">
+              Button: {banner.button_text} &rarr; {banner.button_link}
+            </p>
+          ) : null}
+          <p className="admin-field__help">
+            This built-in banner is displayed because no banner is active. Edit it, or add and activate your own
+            banner below and it replaces this one.
+          </p>
+        </div>
+        <div className="admin-banner-buttons">
+          <button className="admin-btn admin-btn--ghost" type="button" onClick={onEdit}>
+            Edit
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function BannersManager({ initialBanners, defaultBanner }) {
   const router = useRouter();
   const [toast, setToast] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [editingDefault, setEditingDefault] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const banners = initialBanners;
   const activeCount = banners.filter((b) => b.active).length;
@@ -379,6 +507,24 @@ export default function BannersManager({ initialBanners }) {
           </button>
         ) : null}
       </div>
+
+      {activeCount === 0 && defaultBanner ? (
+        <DefaultBannerCard
+          banner={defaultBanner}
+          editing={editingDefault}
+          onEdit={() => {
+            setEditingDefault(true);
+            setAdding(false);
+            setEditingId(null);
+          }}
+          onCancelEdit={() => setEditingDefault(false)}
+          onToast={showToast}
+          onSaved={() => {
+            setEditingDefault(false);
+            router.refresh();
+          }}
+        />
+      ) : null}
 
       {banners.map((banner, index) => (
         <div className="admin-card admin-banner-card" key={banner.id}>
@@ -468,10 +614,11 @@ export default function BannersManager({ initialBanners }) {
         </div>
       ))}
 
-      {adding || banners.length === 0 ? (
+      {(adding || banners.length === 0) && !editingDefault ? (
         <div className="admin-card admin-banner-card">
           <h2>Add banner</h2>
           <BannerForm
+            defaults={activeCount === 0 ? defaultBanner : undefined}
             onToast={showToast}
             onCancel={banners.length ? () => setAdding(false) : undefined}
             onDone={() => {

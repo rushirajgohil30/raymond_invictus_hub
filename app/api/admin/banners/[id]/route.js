@@ -6,8 +6,8 @@ import {
   getBanner,
   getBannerRaw,
   moveBanner,
-  processImageUploads,
   removeBanner,
+  resolveImages,
   updateBanner,
   validateBannerFields,
 } from "@/lib/banners";
@@ -19,38 +19,38 @@ function parseId(raw) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-// Edit a banner (multipart/form-data; image optional).
+// Edit a banner. JSON body: text fields, `active`, `images` (only the images
+// that changed, as file names from /api/admin/banners/upload) and
+// `remove_image_lg`.
 export async function PUT(request, { params }) {
   const id = parseId((await params).id);
   if (!id) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
-  let form;
+  let body;
   try {
-    form = await request.formData();
+    body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid form data" }, { status: 400 });
-  }
-
-  const existing = await getBannerRaw(id);
-  if (!existing) return NextResponse.json({ error: "Banner not found" }, { status: 404 });
-
-  const { values, errors } = validateBannerFields(Object.fromEntries(form));
-  const uploads = await processImageUploads(form, existing);
-  const allErrors = { ...errors, ...uploads.errors };
-  if (Object.keys(allErrors).length) {
-    await Promise.all(uploads.newFiles.map(deleteBannerImage));
-    return NextResponse.json({ error: "Please fix the highlighted fields", errors: allErrors }, { status: 400 });
+    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 
   try {
-    await updateBanner(id, { ...values, ...uploads.set });
+    const existing = await getBannerRaw(id);
+    if (!existing) return NextResponse.json({ error: "Banner not found" }, { status: 404 });
+
+    const { values, errors } = validateBannerFields(body ?? {});
+    const images = await resolveImages(body ?? {}, existing);
+    const allErrors = { ...errors, ...images.errors };
+    if (Object.keys(allErrors).length) {
+      return NextResponse.json({ error: "Please fix the highlighted fields", errors: allErrors }, { status: 400 });
+    }
+
+    await updateBanner(id, { ...values, ...images.set });
     // Old files are removed only after the database points at the new ones.
-    await Promise.all(uploads.oldFiles.map(deleteBannerImage));
+    await Promise.all(images.oldFiles.map(deleteBannerImage));
     revalidatePath("/");
     return NextResponse.json({ success: true, banner: await getBanner(id) });
   } catch (err) {
     console.error("Updating banner failed:", err);
-    await Promise.all(uploads.newFiles.map(deleteBannerImage));
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
